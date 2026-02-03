@@ -1,0 +1,174 @@
+#These are some simple yaml code combined in single file. We can separate and tweak these according to need/env. Check the indentation before run.
+
+#Basic Playbook Skeleton (RHEL)
+---
+- name: Basic RHEL server setup
+  hosts: all
+  become: yes
+  vars:
+    admin_user: sysadmin
+
+  tasks:
+    - name: Ensure system is reachable
+      ping:
+
+#Update All Packages (YUM/DNF)
+---
+- name: Update RHEL servers
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Update all packages
+      yum/dnf:                    #Here you can choose yum/dnf per requirement.
+        name: "*"
+        state: latest
+
+#Install Common Admin Packages
+---
+- name: Install common packages
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Install utilities
+      dnf:
+        name:
+          - vim
+          - wget
+          - curl
+          - net-tools
+          - bash-completion
+        state: present
+
+#Create Users and Set SSH Key
+---
+- name: Create admin user
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Create user
+      user:
+        name: adminuser
+        groups: wheel
+        shell: /bin/bash
+        create_home: yes
+
+    - name: Add SSH key
+      authorized_key:
+        user: adminuser
+        key: "{{ lookup('file', 'adminuser.pub') }}"         # adminuser.pub in the same directory as the playbook.
+
+# Configure SSH (Here i only disable Root Login in sshd file, you can edit any paramenter).
+---
+- name: Secure SSH
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Disable root SSH login
+      lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: '^#?PermitRootLogin'                # Regexp matches the line start with PermitRootLogin or #PermitRootLogin, PermitRootLogin is litral string.
+        line: 'PermitRootLogin no'
+
+    - name: Restart SSHD
+      service:
+        name: sshd
+        state: restarted
+
+#Enable & Start Services
+---
+- name: Enable and start services
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Enable firewalld
+      service:
+        name: firewalld
+        enabled: yes
+        state: started
+
+#Add/Edit firewall rules (Firewalld), here i mentioned ssh and http services to add, you can add any services through it.
+---
+- name: Configure firewall
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Allow SSH
+      firewalld:
+        service: ssh
+        permanent: yes
+        state: enabled
+        immediate: yes
+
+    - name: Allow HTTP
+      firewalld:
+        service: http
+        permanent: yes
+        state: enabled
+        immediate: yes
+
+#Configure Time & NTP (Chrony)
+---
+- name: Configure chrony
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Install chrony
+      dnf:
+        name: chrony
+        state: present
+
+    - name: Enable chrony
+      service:
+        name: chronyd
+        enabled: yes
+        state: started
+
+#Disk Mount (/etc/fstab)
+---
+- name: Mount data disk
+  hosts: all
+  become: yes
+
+  tasks:
+    - name: Create mount point
+      file:
+        path: /data
+        state: directory
+
+    - name: Mount disk
+      mount:
+        path: /data
+        src: /dev/sdb1
+        fstype: xfs
+        opts: defaults
+        state: mounted
+
+#Reboot Server Safely (!!Most cautious!!) check/tweak according to need.
+---
+- name: Reboot RHEL servers
+  hosts: all                        ##!!! CAUTION
+  become: yes
+                                    #OR select the hosts/nodes
+-name: Reboot the selected servers
+ hosts:
+  -hostname1
+  -hostname2
+  tasks:
+    - name: Reboot machine
+      reboot:
+        reboot_timeout: 600
+
+
+
+
+
+
+
+
